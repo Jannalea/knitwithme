@@ -172,7 +172,7 @@ function wann(zeit) {
 }
 const zuletztZeile = p => {
   const l = fs.zuletztAbgehakt(p);
-  return l && h('p', { class: 'zuletzt' }, 'Zuletzt abgehakt: ', h('strong', {}, l.text), ' · ', h('time', { 'data-zeit': l.zeit }, wann(l.zeit)));
+  return l && h('p', { class: 'zuletzt' }, 'Zuletzt: ', h('strong', {}, l.text), ' · ', h('time', { 'data-zeit': l.zeit }, wann(l.zeit)));
 };
 setInterval(() => document.querySelectorAll('time[data-zeit]').forEach(t => { t.textContent = wann(Number(t.dataset.zeit)); }), 20000);
 
@@ -941,24 +941,35 @@ seiten.stricken = async p => {
     h('div', { class: 'kopfzeile' },
       h('a', { class: 'knopf rund', href: '#/', 'aria-label': 'Zurück zu den Projekten' }, '‹'),
       h('div', { class: 'kopftitel' }, h('h1', {}, s ? abschnitte[ai].name : p.name), s && h('p', { class: 'klein' }, `Teil ${ai + 1} von ${abschnitte.length}`)),
-      h('button', { type: 'button', id: 'undo', class: 'knopf rund', 'aria-label': 'Rückgängig', disabled: !p.undo.length, onclick: () => tun(() => fs.rueckgaengig(p)) }, '↶'),
-      knopf('⋯', () => strickmenue(p, () => schriftOeffnen()), 'rund', { 'aria-label': 'Menü' })),
+      h('button', { type: 'button', id: 'undo', class: 'knopf rund', 'aria-label': 'Rückgängig', disabled: !p.undo.length, onclick: () => tun(() => fs.rueckgaengig(p)) }, h('span', { class: 'bild-zurueck' })),
+      knopf('⋯', () => strickmenue(p, () => chartOeffnen()), 'rund', { 'aria-label': 'Menü' })),
     h('div', { class: 'gesamt' }, balken(gesamt, 'Ganzes Projekt', 'duenn'), h('span', {}, gesamt.prozent + ' %')));
 
-  // Strickschrift mit wandernder Markierung. Abgehakt wird auch hier mit tun(), der Fortschritt ist derselbe.
-  const schriftOeffnen = () => zeigeOriginal(p, s.seite, {
-    titel: s.titel, schrift: p.schriften?.[s.id] || null, reihen: s.reihen, einheit: e, setztReihen: fs.ohneReihen(s) || !!p.schriften?.[s.id]?.setzt,
-    n: () => (fs.aktuellerSchritt(p) === s ? fs.standVon(p, s.id).n : null),
-    text: () => fs.positionsText(s, fs.standVon(p, s.id).n),
-    haken: () => tun(() => fs.plus(p), true), zurueck: () => tun(() => fs.rueckgaengig(p)),
-    speichern: async (v, musterreihe) => {
-      const setzt = fs.ohneReihen(s) || !!p.schriften?.[s.id]?.setzt;
-      if (setzt) { fs.reihenAusStrickschrift(p, s, v.reihen, musterreihe); v.versatz = 0; v.setzt = true; }
-      p.schriften = { ...p.schriften, [s.id]: v };
-      await speichern(p);
-      app.replaceChildren(...(await seiten.stricken(p)).filter(Boolean));
-    },
-  });
+  // Chart mit wandernder Markierung. Abgehakt wird auch hier mit tun(), der Fortschritt ist derselbe.
+  const chartOeffnen = () => {
+    let x = s; // Aufgabe, bei der der Chart gerade steht
+    const n = () => fs.standVon(p, x.id).n, setzt = () => fs.ohneReihen(x) || !!p.schriften?.[x.id]?.setzt;
+    const merke = async v => { p.schriften = { ...p.schriften, [x.id]: v }; await speichern(p); };
+    return zeigeOriginal(p, s.seite, {
+      chart: () => fs.chartFuer(p, x), reihen: s.wiederholungen > 1 ? s.reihen : null, setztReihen: setzt,
+      n: () => (fs.aktuellerSchritt(p) === x ? n() : null),
+      text: () => fs.positionsText(x, n()) || x.titel, anweisung: () => fs.stichworte(x, n()) || (fs.positionsText(x, n()) ? x.titel : x.was),
+      haken: () => tun(() => fs.plus(p), true), zurueck: () => tun(() => fs.rueckgaengig(p)),
+      // Nach der letzten Reihe einer Aufgabe beim selben Chart in der nächsten bleiben
+      weiter: () => {
+        const neu = fs.aktuellerSchritt(p), teil = p.plan.abschnitte.find(a => a.schritte.includes(x));
+        if (!neu || !teil.schritte.includes(neu) || !fs.chartFuer(p, neu)) return false;
+        x = neu;
+        return true;
+      },
+      merke,
+      speichern: async (v, musterreihe) => {
+        if (setzt()) { fs.reihenAusStrickschrift(p, x, v.reihen, musterreihe); v.versatz = 0; v.setzt = true; }
+        await merke(v);
+        app.replaceChildren(...(await seiten.stricken(p)).filter(Boolean));
+      },
+    });
+  };
 
   const kreis = (fertig, dran) => h('span', { class: 'kreis mini' + (fertig ? ' voll' : dran ? ' dran' : ''), role: 'img', 'aria-label': fertig ? 'Erledigt' : dran ? 'Jetzt dran' : 'Offen' }, fertig ? '✓' : '');
   const zeileFuer = (x, erledigt) => {
@@ -1023,7 +1034,7 @@ seiten.stricken = async p => {
       const liste = h('ul', {}, t.zeilen.map(x => h('li', {}, `${x.titel}: `, h('strong', {}, x.text))));
       return t.zeilen.length > 4 ? h('details', { class: 'vergleich' }, h('summary', {}, `Zum Vergleich: ${t.name}`), liste) : h('div', { class: 'vergleich' }, h('p', { class: 'klein' }, `Zum Vergleich: ${t.name}`), liste);
     }),
-    s.strickschrift && knopf(z.zaehler || !p.dateien.length ? 'Strickschrift mitlesen' : 'Strickschrift Reihe für Reihe abhaken', schriftOeffnen, 'breit'));
+    (fs.istMuster(s) || fs.chartFuer(p, s)) && knopf('Chart öffnen', chartOeffnen, 'breit chartknopf'));
   const karte = h('section', { class: 'aktuell', 'aria-label': 'Aktuelle Aufgabe' },
     h('div', { class: 'aufgabe' }, h('h2', {}, s.titel), h('span', { class: 'klein' }, `Aufgabe ${abschnitte[ai].schritte.indexOf(s) + 1} von ${abschnitte[ai].schritte.length}`)),
     s.pruefen && pruefHinweis(s.pruefenGrund),
@@ -1145,9 +1156,9 @@ function stelleEingeben(p, s, tun) {
   });
 }
 
-function strickmenue(p, schrift) {
+function strickmenue(p, chart) {
   return menue(p.name, [
-    fs.aktuellerSchritt(p) && p.dateien.length > 0 && ['Strickschrift Reihe für Reihe', schrift],
+    fs.aktuellerSchritt(p) && p.dateien.length > 0 && ['Chart öffnen', chart],
     fs.aktuellerSchritt(p) && ['Notiz zu dieser Aufgabe', () => {
       const id = fs.aktuellerSchritt(p).id;
       fenster('Notiz zu dieser Aufgabe', zu => {

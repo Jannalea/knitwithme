@@ -91,7 +91,7 @@ Stricke eine Maschenprobe und tippe vor dem Start oder beim Stricken im Menü au
 - Jedes Projekt besteht aus **Teilen** (z. B. Bündchen), jedes Teil aus **Aufgaben**. Unter **Alle Teile und Aufgaben** siehst du alles auf einen Blick.
 - Verstehst du etwas nicht, tippe auf **Claude fragen**. Die App kopiert deine Frage mit den Angaben zur Aufgabe, du fügst sie bei Claude ein.
 - **Rückgängig** nimmt die letzten 100 Eingaben zurück, auch nach einem Neustart.
-- **Strickschrift mitlesen:** Markiere das Muster einmal im Original und gib an, wie viele Reihen es hat. Danach zeigt eine Markierung die aktuelle Reihe und wandert beim Abhaken mit. Du findest das bei Aufgaben mit Strickschrift und im Menü.
+- **Chart öffnen:** Markiere den Chart einmal im Original und gib an, wie viele Reihen er hat. Danach zeigt eine Markierung die aktuelle Reihe und wandert beim Abhaken mit, auch über mehrere Aufgaben eines Teils. Sitzt sie falsch, verschiebst du sie mit **−** und **+**. Den Knopf findest du bei Aufgaben mit Chart und im Menü.
 - Verweist eine Aufgabe auf ein anderes Teil, zum Beispiel „so viele Reihen wie beim Rückenteil“, zeigt die App deine dort gezählten Reihen.
 - Nach jedem fertigen Teil erinnert dich die App an ein Backup, wenn das letzte älter als einen Tag ist.
 - Tippst du im roten Kasten auf die Reihennummer, kannst du deine Stelle direkt eingeben.
@@ -119,7 +119,7 @@ Mit **Backup einspielen** holst du alles zurück, auch auf einem anderen Gerät.
 
 ## App später ändern
 
-Lade geänderte Dateien wieder über **Add file** → **Upload files** hoch. Erhöhe dabei in `sw.js` die Nummer in `knitwithme-v2`, zum Beispiel auf `knitwithme-v3`. Sonst zeigen die Handys weiter die alte Fassung. Deine Projekte bleiben erhalten.
+Lade geänderte Dateien wieder über **Add file** → **Upload files** hoch. Erhöhe dabei in `sw.js` die Nummer in `knitwithme-v3`, zum Beispiel auf `knitwithme-v4`. Sonst zeigen die Handys weiter die alte Fassung. Deine Projekte bleiben erhalten.
 
 ## Dateien
 

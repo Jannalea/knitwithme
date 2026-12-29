@@ -107,11 +107,11 @@ const el = (tag, klasse, text) => {
 };
 
 /** Zeigt alle Originale eines Projekts. seite = Nummer der Seite, zu der gesprungen wird.
- *  mit = Strickschrift mitlesen: { schrift, reihen, einheit, setztReihen, n(), text(), haken(), zurueck(), speichern(v, musterreihe) } */
+ *  mit = Chart mitlesen: { chart(), reihen, setztReihen(), n(), text(), anweisung(), haken(), zurueck(), weiter(), merke(v), speichern(v, musterreihe) } */
 export async function zeigeOriginal(projekt, seite, mit) {
   const dialog = el('dialog', 'original');
   const kopf = el('div', 'original-kopf');
-  const titel = el('h2', '', mit ? 'Strickschrift' : 'Original');
+  const titel = el('h2', '', mit ? 'Chart' : 'Original');
   const knopf = (text, name, fn) => {
     const b = el('button', 'knopf rund', text);
     b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = fn;
@@ -268,7 +268,7 @@ function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom })
     l.append(el('span', '', name), ein);
     return { l, ein, wert: () => (/^\d+$/.test(ein.value.trim()) ? Number(ein.value) : 0) };
   };
-  let schrift = mit.schrift, rahmen = null;
+  let schrift = mit.chart(), rahmen = null;
   const lege = (e, v) => { for (const [k, w] of [['left', v.x], ['top', v.y], ['width', v.b], ['height', v.h]]) e.style[k] = `${w * 100}%`; };
   const weg = () => { rahmen?.remove(); rahmen = null; };
   const mitte = (e, auchQuer) => {
@@ -280,8 +280,8 @@ function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom })
   // 1. Zur Strickschrift blättern
   function suchen() {
     weg();
-    fuss.replaceChildren(el('p', '', 'Blättere zur Strickschrift und zoome sie groß. Dann markierst du sie einmal, danach wandert die Markierung beim Abhaken mit.'),
-      taste('Muster hier markieren', 'knopf haupt breit', () => {
+    fuss.replaceChildren(el('p', '', 'Blättere zum Chart und zoome ihn groß. Du markierst ihn nur einmal: am besten den ganzen Chart, auch wenn er über mehrere Aufgaben geht.'),
+      taste('Chart hier markieren', 'knopf haupt breit', () => {
         const f = flaeche.getBoundingClientRect();
         const sicht = [...blaetter].map(([kennung, b]) => {
           const r = b.getBoundingClientRect();
@@ -298,7 +298,7 @@ function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom })
     const v = { ...start }, k = schrift ? musterreihe() : null;
     rahmen = el('div', 'schrift-rahmen');
     blaetter.get(v.datei).append(rahmen);
-    const reihen = zahlfeld('Reihen im Muster', v.reihen), jetzt = zahlfeld('Ich bin in Musterreihe', k ?? (v.reihen ? mit.n() % v.reihen + 1 : 1));
+    const reihen = zahlfeld('Reihen im Chart', v.reihen), jetzt = zahlfeld('Ich bin in Chart-Reihe', k ?? (v.reihen ? mit.n() % v.reihen + 1 : 1));
     const zeige = () => { lege(rahmen, v); rahmen.style.backgroundSize = `100% ${100 / Math.max(1, Math.min(300, reihen.wert()))}%`; rahmen.classList.toggle('linien', reihen.wert() > 1); };
     for (const ecke of ['lo', 'ru']) {
       const g = taste('', `griff ${ecke}`, null, ecke === 'lo' ? 'Ecke oben links' : 'Ecke unten rechts');
@@ -326,27 +326,30 @@ function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom })
     reihen.ein.addEventListener('input', zeige);
     const richtung = el('label', 'schrift-zahl'), wahl = el('select');
     for (const [w, t] of [['', 'unten'], ['1', 'oben']]) { const o = el('option', '', t); o.value = w; o.selected = !!w === !!v.vonOben; wahl.append(o); }
-    richtung.append(el('span', '', 'Musterreihe 1 ist'), wahl);
+    richtung.append(el('span', '', 'Chart-Reihe 1 ist'), wahl);
     const zahlen = el('div', 'schrift-zahlen'); zahlen.append(reihen.l, jetzt.l, richtung);
     const fehler = el('p', 'fehler'); fehler.setAttribute('role', 'alert');
     const knoepfe = el('div', 'knopfreihe');
     knoepfe.append(taste('Zurück', 'knopf', () => { if (schrift) mitlesen(true); else suchen(); }), taste('Fertig', 'knopf haupt', async () => {
       const r = reihen.wert(), j = jetzt.wert();
-      if (r < 1 || r > 300) { fehler.textContent = 'Wie viele Reihen hat das Muster von unten bis oben?'; reihen.ein.focus(); return; }
-      if (j < 1 || j > r) { fehler.textContent = `Die Musterreihe liegt zwischen 1 und ${r}.`; jetzt.ein.focus(); return; }
+      if (r < 1 || r > 300) { fehler.textContent = 'Wie viele Reihen hat der Chart von unten bis oben?'; reihen.ein.focus(); return; }
+      if (j < 1 || j > r) { fehler.textContent = `Die Chart-Reihe liegt zwischen 1 und ${r}.`; jetzt.ein.focus(); return; }
       v.reihen = r; v.vonOben = !!wahl.value; v.versatz = ((j - 1 - mit.n()) % r + r) % r;
       await mit.speichern(v, j);
       schrift = v; mitlesen(true);
     }));
-    fuss.replaceChildren(el('p', '', 'Ziehe die zwei Punkte auf die Ecken des Musters, ohne Zahlen und Rand.'),
-      zahlen, ...(mit.setztReihen ? [el('p', 'klein', 'Die Aufgabe bekommt so viele Reihen zum Abhaken, wie das Muster hat.')] : []), fehler, knoepfe);
+    fuss.replaceChildren(el('p', '', 'Ziehe die zwei Punkte auf die Ecken des Charts, ohne Zahlen und Rand.'),
+      zahlen, ...(mit.setztReihen() ? [el('p', 'klein', 'Die Aufgabe bekommt so viele Reihen zum Abhaken, wie der Chart hat.')] : []), fehler, knoepfe);
     zeige(); mitte(rahmen, true);
   }
 
   // 3. Mitlesen und abhaken
   const musterreihe = () => (mit.n() + (schrift.versatz || 0)) % schrift.reihen + 1;
   function mitlesen(springen) {
-    if (mit.n() === null) { dialog.close(); return; }
+    if (mit.n() === null) {
+      if (!mit.weiter()) { dialog.close(); return; }
+      schrift = mit.chart();
+    }
     weg();
     const k = musterreihe(), r = schrift.reihen;
     rahmen = el('div', 'schrift-feld'); lege(rahmen, schrift);
@@ -359,9 +362,17 @@ function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom })
     const danach = fn => async () => { const p = fn(); mitlesen(false); await p; };
     const stand = el('div', 'schrift-stand'), zeile = el('div', 'schrift-tasten');
     stand.setAttribute('aria-live', 'polite');
-    stand.append(el('strong', '', mit.text()), el('span', 'klein', `Musterreihe ${k} von ${r}`));
-    zeile.append(taste('↶', 'knopf rund', danach(mit.zurueck), 'Rückgängig'), stand, taste('✓', 'taste plus', danach(mit.haken), 'Reihe abhaken'));
-    fuss.replaceChildren(zeile, taste('Muster neu markieren', 'knopf leise', () => markieren(schrift)));
+    stand.append(el('strong', '', mit.text()), el('span', 'klein', `Chart-Reihe ${k} von ${r}`));
+    zeile.append(taste('', 'knopf rund bild', danach(mit.zurueck), 'Rückgängig'), stand, taste('✓', 'taste plus', danach(mit.haken), 'Reihe abhaken'));
+    zeile.firstChild.append(el('span', 'bild-zurueck'));
+    const schiebe = d => async () => {
+      schrift = { ...schrift, versatz: ((schrift.versatz || 0) + d + r) % r };
+      const p = mit.merke(schrift);
+      mitlesen(false); await p;
+    };
+    const richten = el('div', 'schrift-richten');
+    richten.append(el('span', '', 'Falsche Reihe markiert?'), taste('−', 'knopf rund', schiebe(-1), 'Markierung eine Reihe zurück'), taste('+', 'knopf rund', schiebe(1), 'Markierung eine Reihe weiter'), taste('Neu markieren', 'knopf leise', () => markieren(schrift)));
+    fuss.replaceChildren(el('p', 'schrift-anweisung', mit.anweisung()), zeile, richten);
     if (springen) zoomen(.94 / schrift.b);
     mitte(band, springen);
   }

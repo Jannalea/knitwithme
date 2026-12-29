@@ -142,8 +142,27 @@ export function zumVergleich(p, s) {
   }) })).filter(t => t.zeilen.length);
 }
 
+/** Wird hier nach einem Chart gestrickt? Claude kennzeichnet das nicht immer, deshalb zählen auch Stichworte. */
+export const istMuster = s => s.strickschrift || /strickschrift|diagramm|(^|\P{L})charts?(?!\p{L})|farbmuster|zählmuster|einstrick|colou?r ?work|motiv|jacquard|fair.?isle|norweger/iu.test([s.titel, s.was, s.wie, s.original].filter(Boolean).join(' '));
+
+/** Markierter Chart für diese Aufgabe. Läuft er über mehrere Aufgaben eines Teils, geht es nach der vorigen Aufgabe weiter. */
+export function chartFuer(p, s) {
+  const alle = p.schriften || {};
+  if (alle[s.id]) return alle[s.id];
+  const teil = p.plan.abschnitte.find(a => a.schritte.includes(s)).schritte;
+  let reihen = 0;
+  for (let i = teil.indexOf(s) - 1; i >= 0; i--) {
+    reihen += zaehlung(teil[i]).gesamt ?? standVon(p, teil[i].id).n;
+    const v = alle[teil[i].id];
+    if (!v) continue;
+    const versatz = (v.versatz || 0) + reihen;
+    return versatz < v.reihen ? { ...v, versatz, setzt: false } : null; // sonst ist der Chart schon zu Ende
+  }
+  return null;
+}
+
 /** Die Aufgabe bekommt so viele Reihen wie die Strickschrift, damit man sie einzeln abhaken kann. */
-export const ohneReihen = s => !s.bisMass && (!s.reihen || !zaehlung(s).zaehler);
+export const ohneReihen = s => !s.bisMass && !s.reihen && istMuster(s);
 export function reihenAusStrickschrift(p, s, reihen, musterreihe) {
   const n = standVon(p, s.id).n, durch = s.wiederholungen ? (s.reihen ? Math.floor(n / s.reihen) : n) : 0;
   s.reihen = reihen;
