@@ -400,7 +400,7 @@ WEGLASSEN
 - Copyright, Version, Internetadressen, Hashtags, Instagram und Werbung gehören nirgends hinein. Unter "hinweise" steht nur, was man beim Stricken wissen muss.
 
 STRICKSCHRIFTEN
-- Lies Strickschriften und Diagramme nicht aus und rate nicht. Setze "strickschrift": true, gib die "seite" an und schreibe in "was", dass nach der Strickschrift im Original gestrickt wird.
+- Lies Strickschriften und Diagramme nicht aus und rate nicht. Setze "strickschrift": true, gib die "seite" an und schreibe in "was", dass nach der Strickschrift im Original gestrickt wird. Steht im Text, wie viele Reihen das Muster hat, trage sie bei "reihen" ein. Sonst null.
 
 ABKÜRZUNGEN
 - Erfasse alle Abkürzungen der Anleitung. Erklärt die Anleitung sie, übernimm genau diese Erklärung mit "quelle": "anleitung".

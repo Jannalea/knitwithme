@@ -217,9 +217,10 @@ function herunterladen(blob, name) {
 }
 async function teilenOderLaden(datei) {
   if (navigator.canShare?.({ files: [datei] })) {
-    try { await navigator.share({ files: [datei] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [datei] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
   herunterladen(datei, datei.name);
+  return true;
 }
 
 // ---------- Bildschirm an lassen ----------
@@ -935,15 +936,29 @@ seiten.stricken = async p => {
 
   const abschnitte = p.plan.abschnitte;
   const ai = s ? abschnitte.findIndex(a => a.schritte.includes(s)) : -1;
-  const gesamt = fs.gesamtStand(p);
+  const gesamt = fs.gesamtStand(p), e = s?.einheit || 'Reihe';
   const kopfteil = h('header', { class: 'kopf strickkopf' },
     h('div', { class: 'kopfzeile' },
       h('a', { class: 'knopf rund', href: '#/', 'aria-label': 'Zurück zu den Projekten' }, '‹'),
-      h('h1', {}, p.name),
-      h('button', { type: 'button', id: 'undo', class: 'knopf', disabled: !p.undo.length, onclick: () => tun(() => fs.rueckgaengig(p)) }, 'Rückgängig'),
-      knopf('⋯', () => strickmenue(p), 'rund', { 'aria-label': 'Menü' })),
-    h('div', { class: 'gesamt' }, balken(gesamt, 'Ganzes Projekt', 'maschen'), h('span', {}, gesamt.prozent + ' %')),
-    s && h('div', { class: 'abschnitt' }, h('span', {}, h('span', { class: 'klein' }, `Teil ${ai + 1} von ${abschnitte.length}: `), h('strong', {}, abschnitte[ai].name)), h('span', { class: 'klein' }, `Aufgabe ${abschnitte[ai].schritte.indexOf(s) + 1} von ${abschnitte[ai].schritte.length}`), balken(fs.abschnittStand(p, abschnitte[ai]), 'Teil ' + abschnitte[ai].name, 'duenn')));
+      h('div', { class: 'kopftitel' }, h('h1', {}, s ? abschnitte[ai].name : p.name), s && h('p', { class: 'klein' }, `Teil ${ai + 1} von ${abschnitte.length}`)),
+      h('button', { type: 'button', id: 'undo', class: 'knopf rund', 'aria-label': 'Rückgängig', disabled: !p.undo.length, onclick: () => tun(() => fs.rueckgaengig(p)) }, '↶'),
+      knopf('⋯', () => strickmenue(p, () => schriftOeffnen()), 'rund', { 'aria-label': 'Menü' })),
+    h('div', { class: 'gesamt' }, balken(gesamt, 'Ganzes Projekt', 'duenn'), h('span', {}, gesamt.prozent + ' %')));
+
+  // Strickschrift mit wandernder Markierung. Abgehakt wird auch hier mit tun(), der Fortschritt ist derselbe.
+  const schriftOeffnen = () => zeigeOriginal(p, s.seite, {
+    titel: s.titel, schrift: p.schriften?.[s.id] || null, reihen: s.reihen, einheit: e, setztReihen: fs.ohneReihen(s) || !!p.schriften?.[s.id]?.setzt,
+    n: () => (fs.aktuellerSchritt(p) === s ? fs.standVon(p, s.id).n : null),
+    text: () => fs.positionsText(s, fs.standVon(p, s.id).n),
+    haken: () => tun(() => fs.plus(p), true), zurueck: () => tun(() => fs.rueckgaengig(p)),
+    speichern: async (v, musterreihe) => {
+      const setzt = fs.ohneReihen(s) || !!p.schriften?.[s.id]?.setzt;
+      if (setzt) { fs.reihenAusStrickschrift(p, s, v.reihen, musterreihe); v.versatz = 0; v.setzt = true; }
+      p.schriften = { ...p.schriften, [s.id]: v };
+      await speichern(p);
+      app.replaceChildren(...(await seiten.stricken(p)).filter(Boolean));
+    },
+  });
 
   const kreis = (fertig, dran) => h('span', { class: 'kreis mini' + (fertig ? ' voll' : dran ? ' dran' : ''), role: 'img', 'aria-label': fertig ? 'Erledigt' : dran ? 'Jetzt dran' : 'Offen' }, fertig ? '✓' : '');
   const zeileFuer = (x, erledigt) => {
@@ -952,6 +967,7 @@ seiten.stricken = async p => {
       h('summary', {}, kreis(erledigt), h('span', {}, x.titel, !erledigt && st.n > 0 && h('span', { class: 'marke-klein' }, 'angefangen')), x.pruefen && h('span', { class: 'marke-klein warn' }, 'Bitte prüfen')),
       h('p', {}, mitKuerzeln(x.was, lexikon)),
       kurzinfo(x) && h('p', { class: 'klein' }, kurzinfo(x)),
+      st.n > 0 && fs.zaehlung(x).offen && h('p', { class: 'klein' }, `Gezählt: ${fs.reihenText(x, st.n)}`),
       erledigt && st.zeit && h('p', { class: 'klein' }, 'Abgehakt: ', h('time', { 'data-zeit': st.zeit }, wann(st.zeit))),
       notiz && h('p', { class: 'notiz' }, 'Notiz: ' + notiz),
       h('div', { class: 'knopfreihe' },
@@ -978,16 +994,20 @@ seiten.stricken = async p => {
 
   if (!s) {
     return [kopfteil, h('main', {}, h('section', { class: 'aktuell geschafft' }, h('h2', {}, 'Geschafft!'), h('p', { class: 'was' }, `„${p.name}“ ist fertig gestrickt.`), zuletztZeile(p),
-      zeichne(p), knopf('Ins Archiv legen', async () => { p.archiviert = true; await speichern(p); gehe(''); }, 'haupt breit')), teile)];
+      zeichne(p), knopf('Ins Archiv legen', async () => { p.archiviert = true; await speichern(p); gehe(''); }, 'haupt breit'), backupErinnerung()), teile)];
   }
 
   const n = fs.standVon(p, s.id).n, z = fs.zaehlung(s), pos = fs.positionsText(s, n), jetzt = fs.detailsFuer(s, n);
   // Der Kasten „Jetzt“ ist immer da. Zu Beginn mit Erklärung, danach nur noch das, was in dieser Reihe zu tun ist.
-  const e = s.einheit || 'Reihe', folgt = z.zaehler && !jetzt.length && s.reihenDetails.length ? fs.naechsteBesondere(s, n) : null;
+  const folgt = z.zaehler && !jetzt.length && s.reihenDetails.length ? fs.naechsteBesondere(s, n) : null;
   const letzteReihe = !z.offen && n === z.gesamt - 1;
   const zahlDanach = jetzt.some(d => Number.isInteger(d.maschenDanach));
   const jetztKasten = h('div', { class: 'jetzt' },
-    h('h3', {}, z.zaehler && (z.reihen > 1 || (z.offen && !s.reihen)) ? `Jetzt in ${e} ${n + 1}` : 'Jetzt', jetzt.some(d => d.gleichzeitig) && h('span', { class: 'marke-klein' }, 'gleichzeitig')),
+    z.zaehler ? h('div', { class: 'jetzt-kopf' },
+      h('button', { type: 'button', class: 'kreisknopf', 'aria-label': `${pos} erledigt`, onclick: () => tun(() => fs.plus(p), true) }, h('span', { class: 'kreis', 'aria-hidden': 'true' })),
+      h('button', { type: 'button', class: 'stand', 'aria-live': 'polite', onclick: () => stelleEingeben(p, s, tun) }, `${fs.einheitVon(s)} `, h('b', {}, String(n + 1)), !z.offen && ` von ${z.gesamt}`),
+      jetzt.some(d => d.gleichzeitig) && h('span', { class: 'marke-klein' }, 'gleichzeitig')) : h('h3', {}, 'Jetzt'),
+    fs.musterText(s, n) && h('p', { class: 'klein' }, fs.musterText(s, n)),
     (n === 0 || !s.reihenDetails.length) && h('p', { class: 'was' }, mitKuerzeln(s.was, lexikon)),
     n === 0 && !jetzt.length && s.wie && h('p', { class: 'wie' }, mitKuerzeln(s.wie, lexikon)),
     jetzt.map(d => {
@@ -998,23 +1018,23 @@ seiten.stricken = async p => {
     n > 0 && !jetzt.length && s.reihenDetails.length > 0 && [h('p', {}, 'Weiterstricken, nichts Besonderes.'), !folgt && h('p', { class: 'wie' }, mitKuerzeln(s.was, lexikon))],
     folgt && h('p', { class: 'wie' }, h('strong', {}, `Als Nächstes in ${e} ${folgt.n + 1}: `), mitKuerzeln(folgt.details.map(d => d.kurz || fs.ersterSatz(d.text)).join(' '), lexikon)),
     z.offen && h('p', { class: 'fakten' }, `Stricken, bis ${s.bisMass}`), !z.offen && s.bisMass && h('p', { class: 'fakten' }, `Zur Kontrolle: bis ${s.bisMass}`),
-    s.maschenDanach !== null && !zahlDanach && (!z.zaehler || n === 0 || letzteReihe) && h('p', { class: 'fakten' }, `Nach dieser Aufgabe: ${maschen(s.maschenDanach)}${s.maschenBerechnet ? ' (berechnet)' : ''}`));
+    s.maschenDanach !== null && !zahlDanach && (!z.zaehler || n === 0 || letzteReihe) && h('p', { class: 'fakten' }, `Nach dieser Aufgabe: ${maschen(s.maschenDanach)}${s.maschenBerechnet ? ' (berechnet)' : ''}`),
+    fs.zumVergleich(p, s).map(t => {
+      const liste = h('ul', {}, t.zeilen.map(x => h('li', {}, `${x.titel}: `, h('strong', {}, x.text))));
+      return t.zeilen.length > 4 ? h('details', { class: 'vergleich' }, h('summary', {}, `Zum Vergleich: ${t.name}`), liste) : h('div', { class: 'vergleich' }, h('p', { class: 'klein' }, `Zum Vergleich: ${t.name}`), liste);
+    }),
+    s.strickschrift && knopf(z.zaehler || !p.dateien.length ? 'Strickschrift mitlesen' : 'Strickschrift Reihe für Reihe abhaken', schriftOeffnen, 'breit'));
   const karte = h('section', { class: 'aktuell', 'aria-label': 'Aktuelle Aufgabe' },
-    h('h2', {}, s.titel),
+    h('div', { class: 'aufgabe' }, h('h2', {}, s.titel), h('span', { class: 'klein' }, `Aufgabe ${abschnitte[ai].schritte.indexOf(s) + 1} von ${abschnitte[ai].schritte.length}`)),
     s.pruefen && pruefHinweis(s.pruefenGrund),
-    jetztKasten,
     p.notizen[s.id] && h('p', { class: 'notiz' }, 'Notiz: ' + p.notizen[s.id]),
-    s.strickschrift && knopf(s.seite ? `Strickschrift ansehen (Seite ${s.seite})` : 'Strickschrift ansehen', () => zeigeOriginal(p, s.seite), 'breit'),
-    z.zaehler && hakenliste(p, s, n, z, tun));
+    z.zaehler ? hakenliste(p, s, n, z, tun, jetztKasten) : jetztKasten);
 
   const leiste = z.zaehler
     ? h('footer', { class: 'leiste' }, zuletztZeile(p),
-      h('div', { class: 'tasten' },
-        h('button', { type: 'button', class: 'stand', 'aria-live': 'polite', onclick: () => stelleEingeben(p, s, tun) },
-          h('span', { class: 'nur-vorlesen' }, pos),
-          h('span', { class: 'zahl', 'aria-hidden': 'true' }, h('span', { class: 'zahl-name' }, fs.einheitVon(s)), h('span', {}, h('b', {}, String(n + 1)), !z.offen && h('span', { class: 'von' }, ` / ${z.gesamt}`)))),
-        h('button', { type: 'button', id: 'plus', class: 'taste plus', 'aria-label': `${pos} abhaken`, onclick: () => tun(() => fs.plus(p), true) }, '✓')),
-      z.offen && knopf('Maß erreicht', () => tun(() => fs.abhaken(p, s.id), true), 'breit'))
+      h('div', { class: 'tasten' + (z.offen ? ' zwei' : '') },
+        z.offen && knopf('Maß erreicht', () => tun(() => fs.abhaken(p, s.id), true)),
+        h('button', { type: 'button', id: 'plus', class: 'taste plus', 'aria-label': `${pos} abhaken`, onclick: () => tun(() => fs.plus(p), true) }, '✓')))
     : h('footer', { class: 'leiste' }, zuletztZeile(p), h('button', { type: 'button', id: 'haken', class: 'taste plus fertigtaste', onclick: () => tun(() => fs.abhaken(p, s.id), true) }, '✓ Erledigt'));
 
   return [kopfteil, h('main', {}, karte,
@@ -1024,26 +1044,24 @@ seiten.stricken = async p => {
 seiten.stricken.brauchtProjekt = true;
 
 /** Hakenliste wie in einer Notizen-App: erledigte, aktuelle und nächste Reihen */
-function hakenliste(p, s, n, z, tun) {
-  const e = fs.einheitVon(s), DAVOR = 2, DANACH = 3;
+function hakenliste(p, s, n, z, tun, kasten) {
+  const e = fs.einheitVon(s), DAVOR = 1, DANACH = 3;
   const von = ansicht.davor ? 0 : Math.max(0, n - DAVOR);
   const ende = z.offen ? n + 1 + DANACH : ansicht.danach ? z.gesamt : Math.min(z.gesamt, n + 1 + DANACH);
   const umschalten = k => () => { ansicht[k] = !ansicht[k]; const y = scrollY; seiten.stricken(p).then(x => { app.replaceChildren(...x.filter(Boolean)); scrollTo(0, y); }); };
   const zeile = i => {
-    const fertig = i < n, dran = i === n;
+    if (i === n) return h('li', { 'aria-current': 'step' }, kasten);
+    const fertig = i < n;
     const antippen = () => {
-      if (dran) return tun(() => fs.plus(p), true);
       if (fertig) return tun(() => fs.stelleSetzen(p, s.id, i));
       tun(() => fs.bisAbhaken(p, i + 1), true);
       if (p.fortschritt.aktuell === s.id) melde(`Bis ${e} ${i + 1} abgehakt.`, { text: 'Rückgängig', fn: () => tun(() => fs.rueckgaengig(p)) });
     };
-    return h('li', {}, h('button', { type: 'button', class: 'hakenzeile' + (fertig ? ' fertig' : dran ? ' dran' : ''), 'aria-current': dran ? 'step' : null, 'aria-label': `${e} ${i + 1}, ${fertig ? 'erledigt' : dran ? 'jetzt dran' : 'offen'}`, onclick: antippen },
+    return h('li', {}, h('button', { type: 'button', class: 'hakenzeile' + (fertig ? ' fertig' : ''), 'aria-label': `${e} ${i + 1}, ${fertig ? 'erledigt' : 'offen'}`, onclick: antippen },
       h('span', { class: 'kreis', 'aria-hidden': 'true' }, fertig ? '✓' : ''), h('span', { class: 'nummer' }, String(i + 1)),
-      h('span', { class: 'stichworte' }, fs.stichworte(s, i) || (dran ? 'Jetzt' : ''))));
+      h('span', { class: 'stichworte' }, fs.stichworte(s, i))));
   };
-  const muster = fs.musterText(s, n);
   return h('div', { class: 'hakenliste' },
-    muster && h('p', { class: 'klein' }, muster),
     n > DAVOR && knopf(ansicht.davor ? 'Erledigte einklappen' : `${n - DAVOR} weitere erledigt, anzeigen`, umschalten('davor'), 'leise links'),
     h('ul', { 'aria-label': `${e}n abhaken` }, Array.from({ length: ende - von }, (_, i) => zeile(von + i))),
     !z.offen && z.gesamt > n + 1 + DANACH && knopf(ansicht.danach ? 'Weniger anzeigen' : `Alle bis ${z.gesamt} anzeigen`, umschalten('danach'), 'leise links'));
@@ -1108,7 +1126,7 @@ function belohnung(p, teil) {
     const fertig = fs.fertigeTeile(p).length, alle = p.plan.abschnitte.length, naechster = p.plan.abschnitte.find(a => a.schritte.includes(s));
     fenster(`${teil.name} geschafft!`, zu => h('div', { class: 'feier fest' }, zeichne(p, nr),
       h('p', { class: 'gross' }, `${fertig} von ${alle} Teilen fertig`),
-      knopf(`Weiter mit ${naechster.name}`, () => zu(), 'haupt breit')));
+      knopf(`Weiter mit ${naechster.name}`, () => zu(), 'haupt breit'), backupErinnerung()));
   }
   markiererRegen();
 }
@@ -1127,8 +1145,9 @@ function stelleEingeben(p, s, tun) {
   });
 }
 
-function strickmenue(p) {
+function strickmenue(p, schrift) {
   return menue(p.name, [
+    fs.aktuellerSchritt(p) && p.dateien.length > 0 && ['Strickschrift Reihe für Reihe', schrift],
     fs.aktuellerSchritt(p) && ['Notiz zu dieser Aufgabe', () => {
       const id = fs.aktuellerSchritt(p).id;
       fenster('Notiz zu dieser Aufgabe', zu => {
@@ -1192,6 +1211,32 @@ seiten.glossar = async p => {
 
 // ----- Einstellungen und Backup -----
 
+/** true, wenn wirklich gesichert wurde (Teilen-Menü nicht abgebrochen) */
+async function backupMachen() {
+  try {
+    const { blob, anzahl } = await db.erstelleBackup();
+    const d = new Date(), z = x => String(x).padStart(2, '0');
+    const name = `knit-with-me-backup-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.json`;
+    const datei = new File([blob], name, { type: 'application/json' });
+    // Auf dem iPhone ist „In Dateien sichern“ der verlässliche Weg, sonst der normale Download.
+    if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) { if (!await teilenOderLaden(datei)) return false; } else herunterladen(blob, name);
+    await db.setzeWert('letztesBackup', Date.now());
+    melde(`Backup mit ${anzahl} ${anzahl === 1 ? 'Projekt' : 'Projekten'} erstellt.`);
+    return true;
+  } catch { melde('Das Backup hat nicht geklappt. Schaffe etwas Speicherplatz und versuche es noch einmal.'); return false; }
+}
+/** Erinnerung nach jedem fertigen Teil. Bleibt leer, wenn das letzte Backup keinen Tag alt ist. */
+function backupErinnerung() {
+  const k = h('div', { class: 'erinnerung' });
+  db.holeWert('letztesBackup').then(l => {
+    if (l && Date.now() - l < 864e5) return;
+    const tage = l && Math.floor((Date.now() - l) / 864e5);
+    k.append(h('p', { class: 'klein' }, l ? `Dein letztes Backup ist ${tage === 1 ? 'einen Tag' : `${tage} Tage`} alt.` : 'Du hast noch kein Backup. Ohne ist alles weg, wenn dein Handy verloren geht.'),
+      knopf('Backup sichern', async () => { if (await backupMachen()) k.replaceChildren(h('p', { class: 'klein' }, '✓ Gesichert')); }, 'breit'));
+  }).catch(() => {});
+  return k;
+}
+
 const persistent = async () => { try { return await navigator.storage?.persisted?.(); } catch { return false; } };
 
 seiten.einstellungen = async () => {
@@ -1201,19 +1246,7 @@ seiten.einstellungen = async () => {
   const sicher = await persistent();
   let platz = null;
   try { platz = (await navigator.storage.estimate()).usage; } catch { /* nicht jeder Browser verrät das */ }
-  const export_ = async () => {
-    try {
-      const { blob, anzahl } = await db.erstelleBackup();
-      const d = new Date(), z = x => String(x).padStart(2, '0');
-      const name = `knit-with-me-backup-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.json`;
-      const datei = new File([blob], name, { type: 'application/json' });
-      // Auf dem iPhone ist „In Dateien sichern“ der verlässliche Weg, sonst der normale Download.
-      if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) await teilenOderLaden(datei); else herunterladen(blob, name);
-      await db.setzeWert('letztesBackup', Date.now());
-      melde(`Backup mit ${anzahl} ${anzahl === 1 ? 'Projekt' : 'Projekten'} erstellt.`);
-      zeigeSeite();
-    } catch { melde('Das Backup hat nicht geklappt. Schaffe etwas Speicherplatz und versuche es noch einmal.'); }
-  };
+  const export_ = async () => { if (await backupMachen()) zeigeSeite(); };
   const import_ = async ([d]) => {
     let b;
     try { b = db.liesBackup(await d.text()); } catch (e) { fenster('Backup nicht lesbar', () => h('p', {}, e.message)); return; }

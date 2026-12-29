@@ -122,6 +122,35 @@ function anteil(p, schritte) {
 export const gesamtStand = p => anteil(p, alleSchritte(p.plan));
 export const abschnittStand = (p, abschnitt) => anteil(p, abschnitt.schritte);
 
+/** „14 Reihen“, „1 Runde“ */
+export const reihenText = (s, n) => { const e = einheitVon(s); return `${n} ${e}${n === 1 ? '' : e === 'Wiederholung' ? 'en' : 'n'}`; };
+
+const wortstamm = w => w.toLowerCase().replace(/teil(s|e|en)?$/, '').replace(/(es|en|er|em|e|s|n)$/, '');
+const woerter = t => (t.match(/\p{L}{4,}/gu) || []);
+/** Verweist die Aufgabe auf ein anderes Teil („so viele Reihen wie beim Rückenteil“)? Dann die dort gezählten Reihen. */
+export function zumVergleich(p, s) {
+  const text = [s.was, s.wie, s.original, s.bisMass].filter(Boolean).join(' ');
+  if (!/(^|[^\p{L}])(wie|gleich\p{L}*|(genau|eben)?so ?viele|dieselben?)(?!\p{L})/iu.test(text)) return [];
+  const im = new Set(woerter(text).map(wortstamm)), alle = p.plan.abschnitte, hier = alle.findIndex(a => a.schritte.includes(s));
+  const namen = a => a.name.split(/,| und /).map(woerter).filter(w => w.length);
+  const andere = alle.filter((a, i) => i !== hier);
+  let treffer = andere.filter(a => namen(a).some(w => w.every(x => im.has(wortstamm(x)))));
+  if (!treffer.length) treffer = alle.slice(0, Math.max(0, hier)).filter(a => namen(a).some(w => w.length > 1 && im.has(wortstamm(w.at(-1)))));
+  return treffer.map(a => ({ name: a.name, zeilen: a.schritte.filter(x => zaehlung(x).zaehler && (standVon(p, x.id).fertig || standVon(p, x.id).n > 0)).map(x => {
+    const st = standVon(p, x.id);
+    return { titel: x.titel, text: st.n ? reihenText(x, st.n) + (st.fertig ? '' : ' bisher') : 'nicht mitgezählt' };
+  }) })).filter(t => t.zeilen.length);
+}
+
+/** Die Aufgabe bekommt so viele Reihen wie die Strickschrift, damit man sie einzeln abhaken kann. */
+export const ohneReihen = s => !s.bisMass && (!s.reihen || !zaehlung(s).zaehler);
+export function reihenAusStrickschrift(p, s, reihen, musterreihe) {
+  const n = standVon(p, s.id).n, durch = s.wiederholungen ? (s.reihen ? Math.floor(n / s.reihen) : n) : 0;
+  s.reihen = reihen;
+  p.fortschritt.stand[s.id] = { n: durch * reihen + musterreihe - 1, fertig: false };
+  abgleichen(p);
+}
+
 // ---------- Änderungen (jede lässt sich rückgängig machen) ----------
 
 function aendern(p, fn) {

@@ -106,11 +106,12 @@ const el = (tag, klasse, text) => {
   return e;
 };
 
-/** Zeigt alle Originale eines Projekts. seite = Nummer der Seite, zu der gesprungen wird. */
-export async function zeigeOriginal(projekt, seite) {
+/** Zeigt alle Originale eines Projekts. seite = Nummer der Seite, zu der gesprungen wird.
+ *  mit = Strickschrift mitlesen: { schrift, reihen, einheit, setztReihen, n(), text(), haken(), zurueck(), speichern(v, musterreihe) } */
+export async function zeigeOriginal(projekt, seite, mit) {
   const dialog = el('dialog', 'original');
   const kopf = el('div', 'original-kopf');
-  const titel = el('h2', '', 'Original');
+  const titel = el('h2', '', mit ? 'Strickschrift' : 'Original');
   const knopf = (text, name, fn) => {
     const b = el('button', 'knopf rund', text);
     b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = fn;
@@ -122,7 +123,9 @@ export async function zeigeOriginal(projekt, seite) {
   const inhalt = el('div', 'original-inhalt');
   flaeche.append(inhalt);
   kopf.append(titel, knopf('−', 'Verkleinern', () => zoomen(zoom / 1.4)), prozent, knopf('+', 'Vergrößern', () => zoomen(zoom * 1.4)), knopf('✕', 'Schließen', () => dialog.close()));
+  const fuss = el('div', 'schrift-leiste');
   dialog.append(kopf, flaeche);
+  if (mit) dialog.append(fuss);
   document.body.append(dialog);
 
   const urls = [], pdfs = [];
@@ -202,10 +205,12 @@ export async function zeigeOriginal(projekt, seite) {
     return huelle;
   }
 
-  const seiten = [];
-  const dazu = (knoten, name) => {
-    const f = el('figure', 'original-seite');
-    f.append(el('figcaption', '', name), knoten);
+  const seiten = [], blaetter = new Map();
+  const dazu = (knoten, name, kennung) => {
+    const f = el('figure', 'original-seite'), blatt = el('div', 'seitenblatt');
+    blatt.append(knoten);
+    if (kennung) blaetter.set(kennung, blatt);
+    f.append(el('figcaption', '', name), blatt);
     inhalt.append(f);
     seiten.push(f);
   };
@@ -225,7 +230,7 @@ export async function zeigeOriginal(projekt, seite) {
           const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
           if (!offen) return;
           const s = pdfSeite(pdf, i, v.width, v.height);
-          dazu(s, `${d.name} – Seite ${i} von ${pdf.numPages}`);
+          dazu(s, `${d.name} – Seite ${i} von ${pdf.numPages}`, `${d.id}#${i}`);
           beobachter.observe(s);
         }
       } catch { if (offen) dazu(el('p', '', 'Dieses PDF lässt sich nicht öffnen.'), d.name); }
@@ -237,7 +242,7 @@ export async function zeigeOriginal(projekt, seite) {
       bild.src = url;
       try { await bild.decode(); } catch { /* Bild wird trotzdem eingehängt */ }
       if (!offen) return;
-      dazu(bild, d.name);
+      dazu(bild, d.name, `${d.id}#1`);
     }
   }
   if (!seiten.length) inhalt.append(el('p', 'leer', 'Für dieses Projekt ist kein Original gespeichert. Du kannst es im Projekt-Menü unter „Name, Foto und Dateien“ hinzufügen.'));
@@ -246,4 +251,120 @@ export async function zeigeOriginal(projekt, seite) {
     const davor = projekt.quelltext ? 1 : 0;
     seiten[Math.min(seite + davor, seiten.length) - 1]?.scrollIntoView({ block: 'start' });
   }
+  if (mit && blaetter.size) schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom: () => zoom });
+}
+
+/** Rahmen um das Muster setzen, dann wandert eine Markierung Reihe für Reihe mit. */
+function schriftMitlesen({ mit, fuss, flaeche, blaetter, dialog, zoomen, zoom }) {
+  const taste = (text, klasse, fn, name) => {
+    const b = el('button', klasse, text);
+    b.type = 'button'; b.onclick = fn;
+    if (name) b.setAttribute('aria-label', name);
+    return b;
+  };
+  const zahlfeld = (name, wert) => {
+    const l = el('label', 'schrift-zahl'), ein = el('input');
+    ein.type = 'number'; ein.inputMode = 'numeric'; ein.min = 1; ein.value = wert ?? '';
+    l.append(el('span', '', name), ein);
+    return { l, ein, wert: () => (/^\d+$/.test(ein.value.trim()) ? Number(ein.value) : 0) };
+  };
+  let schrift = mit.schrift, rahmen = null;
+  const lege = (e, v) => { for (const [k, w] of [['left', v.x], ['top', v.y], ['width', v.b], ['height', v.h]]) e.style[k] = `${w * 100}%`; };
+  const weg = () => { rahmen?.remove(); rahmen = null; };
+  const mitte = (e, auchQuer) => {
+    const r = e.getBoundingClientRect(), f = flaeche.getBoundingClientRect();
+    flaeche.scrollTop += r.top + r.height / 2 - f.top - f.height / 2;
+    if (auchQuer) flaeche.scrollLeft += r.left + r.width / 2 - f.left - f.width / 2;
+  };
+
+  // 1. Zur Strickschrift blättern
+  function suchen() {
+    weg();
+    fuss.replaceChildren(el('p', '', 'Blättere zur Strickschrift und zoome sie groß. Dann markierst du sie einmal, danach wandert die Markierung beim Abhaken mit.'),
+      taste('Muster hier markieren', 'knopf haupt breit', () => {
+        const f = flaeche.getBoundingClientRect();
+        const sicht = [...blaetter].map(([kennung, b]) => {
+          const r = b.getBoundingClientRect();
+          return { kennung, r, l: Math.max(r.left, f.left), o: Math.max(r.top, f.top), re: Math.min(r.right, f.right), u: Math.min(r.bottom, f.bottom) };
+        }).sort((a, b) => (b.u - b.o) - (a.u - a.o))[0];
+        const { r, l, o, re, u } = sicht, w = re - l, ho = Math.max(40, u - o);
+        markieren({ datei: sicht.kennung, x: (l + w * .15 - r.left) / r.width, y: (o + ho * .15 - r.top) / r.height, b: w * .7 / r.width, h: ho * .7 / r.height, reihen: mit.reihen, vonOben: false });
+      }));
+  }
+
+  // 2. Ecken ziehen, Reihen zählen
+  function markieren(start) {
+    weg();
+    const v = { ...start }, k = schrift ? musterreihe() : null;
+    rahmen = el('div', 'schrift-rahmen');
+    blaetter.get(v.datei).append(rahmen);
+    const reihen = zahlfeld('Reihen im Muster', v.reihen), jetzt = zahlfeld('Ich bin in Musterreihe', k ?? (v.reihen ? mit.n() % v.reihen + 1 : 1));
+    const zeige = () => { lege(rahmen, v); rahmen.style.backgroundSize = `100% ${100 / Math.max(1, Math.min(300, reihen.wert()))}%`; rahmen.classList.toggle('linien', reihen.wert() > 1); };
+    for (const ecke of ['lo', 'ru']) {
+      const g = taste('', `griff ${ecke}`, null, ecke === 'lo' ? 'Ecke oben links' : 'Ecke unten rechts');
+      let von = null;
+      const schiebe = (dx, dy) => {
+        const min = .01, klemm = (x, a, b) => Math.min(b, Math.max(a, x));
+        if (ecke === 'lo') { const re = v.x + v.b, u = v.y + v.h; v.x = klemm(v.x + dx, 0, re - min); v.y = klemm(v.y + dy, 0, u - min); v.b = re - v.x; v.h = u - v.y; }
+        else { v.b = klemm(v.b + dx, min, 1 - v.x); v.h = klemm(v.h + dy, min, 1 - v.y); }
+        zeige();
+      };
+      g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); von = [e.clientX, e.clientY]; e.preventDefault(); });
+      g.addEventListener('pointermove', e => {
+        if (!von) return;
+        const r = rahmen.parentNode.getBoundingClientRect();
+        schiebe((e.clientX - von[0]) / r.width, (e.clientY - von[1]) / r.height);
+        von = [e.clientX, e.clientY];
+      });
+      for (const t of ['pointerup', 'pointercancel']) g.addEventListener(t, () => { von = null; });
+      g.addEventListener('keydown', e => {
+        const w = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (w) { e.preventDefault(); schiebe(w[0] * .002 / zoom(), w[1] * .002 / zoom()); }
+      });
+      rahmen.append(g);
+    }
+    reihen.ein.addEventListener('input', zeige);
+    const richtung = el('label', 'schrift-zahl'), wahl = el('select');
+    for (const [w, t] of [['', 'unten'], ['1', 'oben']]) { const o = el('option', '', t); o.value = w; o.selected = !!w === !!v.vonOben; wahl.append(o); }
+    richtung.append(el('span', '', 'Musterreihe 1 ist'), wahl);
+    const zahlen = el('div', 'schrift-zahlen'); zahlen.append(reihen.l, jetzt.l, richtung);
+    const fehler = el('p', 'fehler'); fehler.setAttribute('role', 'alert');
+    const knoepfe = el('div', 'knopfreihe');
+    knoepfe.append(taste('Zurück', 'knopf', () => { if (schrift) mitlesen(true); else suchen(); }), taste('Fertig', 'knopf haupt', async () => {
+      const r = reihen.wert(), j = jetzt.wert();
+      if (r < 1 || r > 300) { fehler.textContent = 'Wie viele Reihen hat das Muster von unten bis oben?'; reihen.ein.focus(); return; }
+      if (j < 1 || j > r) { fehler.textContent = `Die Musterreihe liegt zwischen 1 und ${r}.`; jetzt.ein.focus(); return; }
+      v.reihen = r; v.vonOben = !!wahl.value; v.versatz = ((j - 1 - mit.n()) % r + r) % r;
+      await mit.speichern(v, j);
+      schrift = v; mitlesen(true);
+    }));
+    fuss.replaceChildren(el('p', '', 'Ziehe die zwei Punkte auf die Ecken des Musters, ohne Zahlen und Rand.'),
+      zahlen, ...(mit.setztReihen ? [el('p', 'klein', 'Die Aufgabe bekommt so viele Reihen zum Abhaken, wie das Muster hat.')] : []), fehler, knoepfe);
+    zeige(); mitte(rahmen, true);
+  }
+
+  // 3. Mitlesen und abhaken
+  const musterreihe = () => (mit.n() + (schrift.versatz || 0)) % schrift.reihen + 1;
+  function mitlesen(springen) {
+    if (mit.n() === null) { dialog.close(); return; }
+    weg();
+    const k = musterreihe(), r = schrift.reihen;
+    rahmen = el('div', 'schrift-feld'); lege(rahmen, schrift);
+    const band = el('div', 'schrift-reihe'), fertig = el('div', 'schrift-fertig');
+    const oben = schrift.vonOben ? k - 1 : r - k;
+    lege(band, { x: 0, y: oben / r, b: 1, h: 1 / r });
+    lege(fertig, { x: 0, y: schrift.vonOben ? 0 : (oben + 1) / r, b: 1, h: (k - 1) / r });
+    rahmen.append(fertig, band);
+    blaetter.get(schrift.datei).append(rahmen);
+    const danach = fn => async () => { const p = fn(); mitlesen(false); await p; };
+    const stand = el('div', 'schrift-stand'), zeile = el('div', 'schrift-tasten');
+    stand.setAttribute('aria-live', 'polite');
+    stand.append(el('strong', '', mit.text()), el('span', 'klein', `Musterreihe ${k} von ${r}`));
+    zeile.append(taste('↶', 'knopf rund', danach(mit.zurueck), 'Rückgängig'), stand, taste('✓', 'taste plus', danach(mit.haken), 'Reihe abhaken'));
+    fuss.replaceChildren(zeile, taste('Muster neu markieren', 'knopf leise', () => markieren(schrift)));
+    if (springen) zoomen(.94 / schrift.b);
+    mitte(band, springen);
+  }
+
+  if (schrift && blaetter.has(schrift.datei)) mitlesen(true); else { schrift = null; suchen(); }
 }
