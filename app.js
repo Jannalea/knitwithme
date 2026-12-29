@@ -3,7 +3,8 @@ import * as db from './daten.js';
 import { pruefeAnleitung, planFuerGroesse, bauePrompt, istImpressum } from './format.js';
 import * as fs from './fortschritt.js';
 import { ALLGEMEIN, baueLexikon, findeKuerzel } from './glossar.js';
-import { FORMEN, WOLLE, garnfarbe, istGarn, markierer, zeichnung } from './zeichnung.js';
+import * as fm from './farbmuster.js';
+import { FORMEN, WOLLE, garnfarbe, istGarn, istHell, markierer, zeichnung } from './zeichnung.js';
 import { zeigeOriginal, oeffnePdf, fotosAusPdf, textAusPdf } from './original.js';
 import { liesProbe, liesNadel, vergleiche } from './probe.js';
 import { beispielAnlegen } from './beispiel.js';
@@ -1013,6 +1014,10 @@ seiten.stricken = async p => {
   const folgt = z.zaehler && !jetzt.length && s.reihenDetails.length ? fs.naechsteBesondere(s, n) : null;
   const letzteReihe = !z.offen && n === z.gesamt - 1;
   const zahlDanach = jetzt.some(d => Number.isInteger(d.maschenDanach));
+  // Farbmuster: Kästchen statt Text
+  const muster = fm.farbmuster(s), farbe = muster && fm.farbreihe(s, n), farben = muster && fm.farbenFuer(p, [...new Set(abschnitte.flatMap(a => a.schritte).flatMap(x => fm.farbmuster(x)?.zeichen || []))].sort());
+  const anweisungen = farbe ? farbe.details : jetzt;
+  const fehlend = !muster && fm.istFarbaufgabe(s) ? abschnitte.flatMap(a => a.schritte).filter(x => (x === s || !fs.standVon(p, x.id).fertig) && fm.istFarbaufgabe(x) && !fm.farbmuster(x)) : [];
   const jetztKasten = h('div', { class: 'jetzt' },
     z.zaehler ? h('div', { class: 'jetzt-kopf' },
       h('button', { type: 'button', class: 'kreisknopf', 'aria-label': `${pos} erledigt`, onclick: () => tun(() => fs.plus(p), true) }, h('span', { class: 'kreis', 'aria-hidden': 'true' })),
@@ -1021,7 +1026,9 @@ seiten.stricken = async p => {
     fs.musterText(s, n) && h('p', { class: 'klein' }, fs.musterText(s, n)),
     (n === 0 || !s.reihenDetails.length) && h('p', { class: 'was' }, mitKuerzeln(s.was, lexikon)),
     n === 0 && !jetzt.length && s.wie && h('p', { class: 'wie' }, mitKuerzeln(s.wie, lexikon)),
-    jetzt.map(d => {
+    farbe && grosseReihe(farbe.folge, farben),
+    farbe && Number.isInteger(farbe.maschen) && h('p', { class: 'fakten' }, `Danach: ${maschen(farbe.maschen)}`),
+    anweisungen.map(d => {
       const voll = fs.ohneMaschensatz(d.text, d.maschenDanach), kurz = fs.kurzfassung(s, n, d);
       return [h('p', {}, mitKuerzeln(kurz || voll, lexikon)), kurz && kurz !== voll && h('details', { class: 'ausfuehrlich' }, h('summary', {}, 'Ausführlich'), h('p', {}, mitKuerzeln(voll, lexikon))),
         Number.isInteger(d.maschenDanach) && h('p', { class: 'fakten' }, `Danach: ${maschen(d.maschenDanach)}`)];
@@ -1034,12 +1041,14 @@ seiten.stricken = async p => {
       const liste = h('ul', {}, t.zeilen.map(x => h('li', {}, `${x.titel}: `, h('strong', {}, x.text))));
       return t.zeilen.length > 4 ? h('details', { class: 'vergleich' }, h('summary', {}, `Zum Vergleich: ${t.name}`), liste) : h('div', { class: 'vergleich' }, h('p', { class: 'klein' }, `Zum Vergleich: ${t.name}`), liste);
     }),
-    (fs.istMuster(s) || fs.chartFuer(p, s)) && knopf('Chart öffnen', chartOeffnen, 'breit chartknopf'));
+    muster && farblegende(p, Object.fromEntries(muster.zeichen.map(x => [x, farben[x]]))),
+    fehlend.length > 0 && knopf('Farbmuster abschreiben lassen', () => farbmusterEintragen(p, fehlend), 'breit chartknopf'),
+    !muster && (fs.istMuster(s) || fs.chartFuer(p, s)) && knopf('Chart öffnen', chartOeffnen, 'breit'));
   const karte = h('section', { class: 'aktuell', 'aria-label': 'Aktuelle Aufgabe' },
     h('div', { class: 'aufgabe' }, h('h2', {}, s.titel), h('span', { class: 'klein' }, `Aufgabe ${abschnitte[ai].schritte.indexOf(s) + 1} von ${abschnitte[ai].schritte.length}`)),
     s.pruefen && pruefHinweis(s.pruefenGrund),
     p.notizen[s.id] && h('p', { class: 'notiz' }, 'Notiz: ' + p.notizen[s.id]),
-    z.zaehler ? hakenliste(p, s, n, z, tun, jetztKasten) : jetztKasten);
+    z.zaehler ? hakenliste(p, s, n, z, tun, jetztKasten, muster, farben) : jetztKasten);
 
   const leiste = z.zaehler
     ? h('footer', { class: 'leiste' }, zuletztZeile(p),
@@ -1055,11 +1064,15 @@ seiten.stricken = async p => {
 seiten.stricken.brauchtProjekt = true;
 
 /** Hakenliste wie in einer Notizen-App: erledigte, aktuelle und nächste Reihen */
-function hakenliste(p, s, n, z, tun, kasten) {
+function hakenliste(p, s, n, z, tun, kasten, muster, farben) {
   const e = fs.einheitVon(s), DAVOR = 1, DANACH = 3;
   const von = ansicht.davor ? 0 : Math.max(0, n - DAVOR);
   const ende = z.offen ? n + 1 + DANACH : ansicht.danach ? z.gesamt : Math.min(z.gesamt, n + 1 + DANACH);
   const umschalten = k => () => { ansicht[k] = !ansicht[k]; const y = scrollY; seiten.stricken(p).then(x => { app.replaceChildren(...x.filter(Boolean)); scrollTo(0, y); }); };
+  const farbig = i => {
+    const f = muster && fm.farbreihe(s, i);
+    return f && [streifen(f.folge, muster.breite, farben), f.details.filter(d => !fm.liesFolge(d.kurz)).map(d => d.kurz || fs.ersterSatz(d.text)).join(' + ')];
+  };
   const zeile = i => {
     if (i === n) return h('li', { 'aria-current': 'step' }, kasten);
     const fertig = i < n;
@@ -1070,7 +1083,7 @@ function hakenliste(p, s, n, z, tun, kasten) {
     };
     return h('li', {}, h('button', { type: 'button', class: 'hakenzeile' + (fertig ? ' fertig' : ''), 'aria-label': `${e} ${i + 1}, ${fertig ? 'erledigt' : 'offen'}`, onclick: antippen },
       h('span', { class: 'kreis', 'aria-hidden': 'true' }, fertig ? '✓' : ''), h('span', { class: 'nummer' }, String(i + 1)),
-      h('span', { class: 'stichworte' }, fs.stichworte(s, i))));
+      h('span', { class: 'stichworte' }, farbig(i) || fs.stichworte(s, i))));
   };
   return h('div', { class: 'hakenliste' },
     n > DAVOR && knopf(ansicht.davor ? 'Erledigte einklappen' : `${n - DAVOR} weitere erledigt, anzeigen`, umschalten('davor'), 'leise links'),
@@ -1082,19 +1095,71 @@ function hakenliste(p, s, n, z, tun, kasten) {
 const zeichne = (p, neu) => zeichnung(p, p.plan.abschnitte.map(a => ({ name: a.name, anteil: a.schritte.every(s => fs.standVon(p, s.id).fertig) ? 1 : Math.min(.97, fs.abschnittStand(p, a).prozent / 100) })), neu);
 
 /** Farbfelder und freie Farbe. danach() läuft nach jeder Wahl. */
-function farbwahl(p, danach = () => {}) {
+function farbwahl(p, danach = () => {}, lies = () => garnfarbe(p), setze = f => { p.farbe = f; }) {
   const eigene = h('input', { type: 'color', 'aria-label': 'Andere Farbe wählen' });
-  const waehle = f => { p.farbe = f; zeige(); speichern(p); danach(); };
+  const waehle = f => { setze(f); zeige(); speichern(p); danach(); };
   const felder = WOLLE.map(([name, f]) => h('button', { type: 'button', 'aria-label': name, title: name, 'data-farbe': f, style: `background:${f}`, onclick: () => waehle(f) }));
   const andere = h('label', { class: 'andere' }, eigene, h('span', {}, 'Andere'));
   const zeige = () => {
-    const f = garnfarbe(p), bekannt = WOLLE.some(([, x]) => x === f);
+    const f = lies(), bekannt = WOLLE.some(([, x]) => x === f);
     felder.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.farbe === f)));
     eigene.value = f; andere.classList.toggle('gewaehlt', !bekannt);
   };
   eigene.addEventListener('input', () => waehle(eigene.value));
   zeige();
   return h('div', { class: 'farbwahl', role: 'group', 'aria-label': 'Farbe der Wolle' }, felder, andere);
+}
+
+// Farbmuster als Kästchen: ein schmaler Streifen je Reihe, die aktuelle Reihe groß mit Zahlen
+const streifen = (folge, breite, farben) => h('span', { class: 'streifen', role: 'img', 'aria-label': fm.folgeText(folge), style: `grid-template-columns:repeat(${breite},1fr)` },
+  fm.kaestchen(folge, breite).map(z => h('i', { style: `background:${farben[z]}` })));
+
+function grosseReihe(folge, farben) {
+  const summe = fm.laenge(folge), einfarbig = folge.length === 1;
+  const eng = folge.some(f => f.n / summe < .12); // zu schmal für „3 B“, dann steht die Folge darunter
+  return h('div', { class: 'farbreihe' },
+    h('div', { class: 'bloecke', role: 'img', 'aria-label': fm.folgeText(folge) }, folge.map(f => h('span', { style: `flex:${f.n} 1 0;background-color:${farben[f.farbe]};color:${istHell(farben[f.farbe]) ? '#2a2420' : '#fff'};--n:${einfarbig ? 1 : f.n}` },
+      einfarbig ? fm.folgeText(folge) : eng ? '' : `${f.n} ${f.farbe}`))),
+    eng && h('p', {}, fm.folgeText(folge)),
+    !einfarbig && h('p', { class: 'klein' }, `Links beginnen, diese ${summe} Maschen wiederholen.`));
+}
+
+const farblegende = (p, farben) => h('button', { type: 'button', class: 'legende', onclick: () => musterfarbenWaehlen(p, Object.keys(farben)) }, 'Farben', Object.entries(farben).map(([z, f]) => h('span', {}, h('i', { style: `background:${f}` }), z)));
+
+function musterfarbenWaehlen(p, zeichen) {
+  return fenster('Farben im Muster', () => zeichen.map(z => h('div', {}, h('h3', {}, `Farbe ${z}`),
+    farbwahl(p, () => {}, () => fm.farbenFuer(p, zeichen)[z], f => { p.musterfarben = { ...fm.farbenFuer(p, zeichen), [z]: f }; })))).then(neuZeichnen);
+}
+
+/** Farbmuster von Claude abschreiben lassen oder selbst eintippen. Der Fortschritt bleibt. */
+function farbmusterEintragen(p, aufgaben) {
+  const einzeln = aufgaben.length === 1;
+  return fenster('Farbmuster', zu => {
+    const f = feld(einzeln ? 'Eine Zeile je Reihe' : 'Antwort von Claude', einzeln ? fm.alsText(aufgaben[0]) : '', { mehrzeilig: true, rows: 7, placeholder: '1: 1 A, 1 B, 2 A\n2: 3 B, 1 A' });
+    const vorschau = h('div', { class: 'vorschau' }), fehler = h('div', { class: 'fehler', role: 'alert' });
+    const zeige = () => {
+      const { neu, hinweise } = fm.liesFarbmuster(f.ein.value, aufgaben);
+      const farben = fm.farbenFuer(p, [...new Set(neu.flatMap(m => [...m.values()].flat().map(x => x.farbe)))].sort());
+      fehler.replaceChildren();
+      vorschau.replaceChildren(...neu.flatMap((m, i) => (m.size ? [!einzeln && h('h3', {}, aufgaben[i].titel), ...[...m].sort((a, b) => a[0] - b[0]).map(([nr, x]) => h('div', { class: 'vorschauzeile' }, h('span', {}, String(nr)), streifen(x, Math.min(48, Math.max(...[...m.values()].map(fm.laenge)) * (Math.max(...[...m.values()].map(fm.laenge)) < 9 ? 2 : 1)), farben)))] : [])).filter(Boolean), ...hinweise.map(t => h('p', { class: 'klein' }, t)));
+    };
+    f.ein.addEventListener('input', zeige); zeige();
+    return [
+      h('p', {}, einzeln ? `„${aufgaben[0].titel}“: Lass Claude das Muster abschreiben oder tippe es selbst ein.` : `Bei ${aufgaben.length} Aufgaben fehlt das Farbmuster. Claude schreibt alle auf einmal ab.`),
+      promptKnopf(() => fm.abschreibePrompt(p, aufgaben)),
+      h('p', { class: 'klein' }, 'Füge den Prompt bei Claude ein und hänge deine Anleitung oder ein Foto vom Chart an. Kopiere danach die Antwort hierher.'),
+      navigator.clipboard?.readText && knopf('Kopierte Antwort einfügen', async () => {
+        try { f.ein.value = await navigator.clipboard.readText(); zeige(); } catch { melde('Das hat nicht geklappt. Tippe lange ins Feld und wähle „Einsetzen“.'); f.ein.focus(); }
+      }, 'breit'),
+      f, fehler, vorschau,
+      knopf('Übernehmen', async () => {
+        const e = fm.liesFarbmuster(f.ein.value, aufgaben);
+        if (e.fehler.length) { fehler.replaceChildren(...e.fehler.slice(0, 5).map(t => h('p', {}, t))); return; }
+        aufgaben.forEach((s, i) => fm.setzeFarbmuster(p, s, e.neu[i]));
+        fs.abgleichen(p);
+        if (await speichern(p)) { zu(); neuZeichnen(); }
+      }, 'haupt breit')];
+  });
 }
 
 function zeichnungWaehlen(p) {
@@ -1157,7 +1222,9 @@ function stelleEingeben(p, s, tun) {
 }
 
 function strickmenue(p, chart) {
+  const jetzt = fs.aktuellerSchritt(p);
   return menue(p.name, [
+    jetzt && [fm.farbmuster(jetzt) ? 'Farbmuster ändern' : 'Farbmuster eintragen', () => farbmusterEintragen(p, [jetzt])],
     fs.aktuellerSchritt(p) && p.dateien.length > 0 && ['Chart öffnen', chart],
     fs.aktuellerSchritt(p) && ['Notiz zu dieser Aufgabe', () => {
       const id = fs.aktuellerSchritt(p).id;

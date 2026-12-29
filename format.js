@@ -400,7 +400,10 @@ WEGLASSEN
 - Copyright, Version, Internetadressen, Hashtags, Instagram und Werbung gehören nirgends hinein. Unter "hinweise" steht nur, was man beim Stricken wissen muss.
 
 STRICKSCHRIFTEN
-- Lies Strickschriften und Diagramme nicht aus und rate nicht. Setze "strickschrift": true, gib die "seite" an und schreibe in "was", dass nach der Strickschrift im Original gestrickt wird. Steht im Text, wie viele Reihen das Muster hat, trage sie bei "reihen" ein. Sonst null.
+- Farbmuster (Colorwork, jedes Kästchen steht für eine Farbe) schreibst du ab: für JEDE Reihe ein Eintrag in "reihenDetails", auch bei mehr als 12 Reihen. "kurz" enthält nur die Farbfolge eines Rapports in genau dieser Form: "1 A, 1 B, 2 A". "text" lautet: "Wiederhole: 1 A, 1 B, 2 A." Eine Reihe in nur einer Farbe ist "1 A".
+- Schreibe die Maschen in der Reihenfolge, in der sie gestrickt werden: Runden und Hinreihen im Chart von rechts nach links, Rückreihen von links nach rechts, beginnend mit der untersten Reihe. Zähle jede Reihe nach: Die Summe muss zur Breite des Rapports passen. Setze "strickschrift": true. Kannst du eine Reihe nicht sicher erkennen, lass sie weg und setze "pruefen": true.
+- Benutze für die Farben einzelne Buchstaben (A, B, C …) und nenne im Material zu jedem den Farbton: "Farbe A: Bordeaux, 600 g".
+- Andere Strickschriften und Diagramme (Zöpfe, Lochmuster) liest du nicht aus. Rate nicht. Setze "strickschrift": true, gib die "seite" an und schreibe in "was", dass nach der Strickschrift im Original gestrickt wird. Steht im Text, wie viele Reihen das Muster hat, trage sie bei "reihen" ein. Sonst null.
 
 ABKÜRZUNGEN
 - Erfasse alle Abkürzungen der Anleitung. Erklärt die Anleitung sie, übernimm genau diese Erklärung mit "quelle": "anleitung".

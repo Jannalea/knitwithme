@@ -22,13 +22,18 @@ export function garnfarbe(p) {
   if (/^#[0-9a-f]{6}$/i.test(p.farbe || '')) return p.farbe;
   const texte = (p.plan?.material || []).map(e => e.text).filter(istGarn);
   texte.sort((a, b) => /hauptfarbe|farbe a\b/i.test(b) - /hauptfarbe|farbe a\b/i.test(a));
-  for (const t of texte) for (const wort of t.toLowerCase().split(/[^\p{L}]+/u)) {
+  for (const t of texte) { const f = farbwort(t); if (f) return f; }
+  return WOLLE[0][1];
+}
+/** Erste Farbe, die in einem Text genannt wird, sonst null */
+export function farbwort(text) {
+  for (const wort of text.toLowerCase().split(/[^\p{L}]+/u)) {
     const f = wort && FARBWOERTER.find(([w]) => w.some(x => wort.endsWith(x)));
     if (f) return WOLLE[f[1]][1];
   }
-  return WOLLE[0][1];
+  return null;
 }
-const istHell = f => [1, 3, 5].reduce((x, i, k) => x + parseInt(f.slice(i, i + 2), 16) * [.3, .59, .11][k], 0) > 185;
+export const istHell = f => [1, 3, 5].reduce((x, i, k) => x + parseInt(f.slice(i, i + 2), 16) * [.3, .59, .11][k], 0) > 185;
 export const FORMEN = { jacke: 'Strickjacke', pullover: 'Pullover', weste: 'Weste oder Top', muetze: 'Mütze', schal: 'Schal', socken: 'Socken', tuch: 'Dreieckstuch', anderes: 'Etwas anderes' };
 
 /** Form am Namen des Projekts und seiner Teile erkennen. Von Hand gewählt geht vor. */
