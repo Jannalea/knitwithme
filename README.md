@@ -91,6 +91,7 @@ Stricke eine Maschenprobe und tippe vor dem Start oder beim Stricken im Menü au
 - Jedes Projekt besteht aus **Teilen** (z. B. Bündchen), jedes Teil aus **Aufgaben**. Unter **Alle Teile und Aufgaben** siehst du alles auf einen Blick.
 - Verstehst du etwas nicht, tippe auf **Claude fragen**. Die App kopiert deine Frage mit den Angaben zur Aufgabe, du fügst sie bei Claude ein.
 - **Rückgängig** nimmt die letzten 100 Eingaben zurück, auch nach einem Neustart.
+- **Maschenzahl:** Bei jeder Reihe steht, wie viele Maschen danach auf der Nadel sein sollten. Die App nimmt die Zahlen aus der Anleitung und rechnet dazwischen weiter. Ist etwas nicht eindeutig, zeigt sie nichts an. Tippe dann im roten Kasten auf **eintragen**.
 - **Farbmuster:** Steht in der Anleitung, welche Farbe wann kommt, zeigt die App jede Reihe als farbige Kästchen. Lies sie von links nach rechts. Die Farben änderst du mit einem Tipp auf **Farben**. Fehlt ein Muster, tippe auf **Farbmuster abschreiben lassen**, schicke den Prompt mit der Anleitung an Claude und füge die Antwort ein. Fehler verbesserst du im Menü unter **Farbmuster ändern**.
 - **Chart öffnen** (im Menü): Markiere den Chart einmal im Original und gib an, wie viele Reihen er hat. Danach zeigt eine Markierung die aktuelle Reihe und wandert beim Abhaken mit, auch über mehrere Aufgaben eines Teils. Sitzt sie falsch, verschiebst du sie mit **−** und **+**.
 - Verweist eine Aufgabe auf ein anderes Teil, zum Beispiel „so viele Reihen wie beim Rückenteil“, zeigt die App deine dort gezählten Reihen.
@@ -120,7 +121,7 @@ Mit **Backup einspielen** holst du alles zurück, auch auf einem anderen Gerät.
 
 ## App später ändern
 
-Lade geänderte Dateien wieder über **Add file** → **Upload files** hoch. Erhöhe dabei in `sw.js` die Nummer in `knitwithme-v4`, zum Beispiel auf `knitwithme-v5`. Sonst zeigen die Handys weiter die alte Fassung. Deine Projekte bleiben erhalten.
+Lade geänderte Dateien wieder über **Add file** → **Upload files** hoch. Erhöhe dabei in `sw.js` die Nummer in `knitwithme-v5`, zum Beispiel auf `knitwithme-v6`. Sonst zeigen die Handys weiter die alte Fassung. Deine Projekte bleiben erhalten.
 
 ## Dateien
 

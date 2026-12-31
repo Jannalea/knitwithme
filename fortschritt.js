@@ -85,13 +85,13 @@ export function naechsteBesondere(s, n) {
 
 const KURZWORT = [[/\bMaschen?\b/g, 'M'], [/\brechts zusammen(ge)?strick(en|t)\b/gi, 're zus'], [/\blinks zusammen(ge)?strick(en|t)\b/gi, 'li zus'], [/\bzusammenstricken\b/gi, 'zus'], [/\brechts\b/g, 're'], [/\blinks\b/g, 'li'], [/,? dann /g, ', '], [/ stricken(?=\.?$)/g, '']];
 /** Eine Zeile der Hakenliste in Stichworten: „9 M re, 2 M re zus … = 80 M“ */
-export function stichworte(s, n) {
+export function stichworte(s, n, ohneZahl) {
   return detailsFuer(s, n).map(d => {
     const voll = ohneMaschensatz(d.text, d.maschenDanach), satz = d.kurz || ersterSatz(voll);
     let text = satz.replace(/\.$/, '');
     for (const [a, b] of KURZWORT) text = text.replace(a, b);
     if (!d.kurz && satz.length < voll.length) text += ' …';
-    return Number.isInteger(d.maschenDanach) ? `${text} = ${d.maschenDanach} M` : text;
+    return Number.isInteger(d.maschenDanach) && !ohneZahl ? `${text} = ${d.maschenDanach} M` : text;
   }).join(' + ');
 }
 
@@ -121,6 +121,61 @@ function anteil(p, schritte) {
 }
 export const gesamtStand = p => anteil(p, alleSchritte(p.plan));
 export const abschnittStand = (p, abschnitt) => anteil(p, abschnitt.schritte);
+
+// ---------- Maschenzahl nach jeder Reihe ----------
+
+const WENIGER = /abnehm|abnahme|abgenommen|zusammen|(^|[^\p{L}])zus(?!\p{L})|abkett|(^|[^\p{L}])kette|überzieh|überzogen|überzug|still|k2tog|ssk/iu;
+const MEHR = /zunehm|zunahme|zugenommen|umschl|anschlag|angeschlagen|(^|[^\p{L}])schlage|aufnehm|aufgenommen|auffass|aufgefasst|herausstrick|verdoppel|aufschling/iu;
+const UNKLAR = /(^|[^\p{L}])(nimm|nehme)(?!\p{L})|aufteil|geteilt|teile|hilfsfaden|gegengleich|zweite[nrs]? (ärmel|socke|handschuh|vorderteil|teil|seite)|fallen lassen/iu;
+const mehr = t => MEHR.test(t) || /\d\s*U(?!\p{L})/u.test(t);
+const aendert = t => WENIGER.test(t) || mehr(t) || UNKLAR.test(t);
+
+/** Maschenzahl vor und nach jeder Reihe einer Aufgabe: [vor Reihe 1, nach Reihe 1, …]. null = steht nicht fest, es wird nicht geraten. */
+function verlauf(p, s, start) {
+  const z = zaehlung(s), eigene = p.maschenstand?.[s.id] || {}, n = standVon(p, s.id).n;
+  const ende = z.offen ? Math.max(n + 1, ...Object.keys(eigene).map(Number)) + 5 : z.gesamt;
+  const m = Array(ende + 1).fill(null), wechsel = new Map();
+  m[0] = start;
+  for (let i = 1; i <= ende; i++) {
+    const details = detailsFuer(s, i - 1), text = details.map(d => d.text).join(' ');
+    const zahl = details.filter(d => Number.isInteger(d.maschenDanach) && (d.wiederholung || i <= z.reihen || !aendert(d.text))).at(-1);
+    if (zahl) m[i] = zahl.maschenDanach;
+    if (aendert(text)) wechsel.set(i, text);
+  }
+  if (!z.offen && Number.isInteger(s.maschenDanach)) m[ende] = s.maschenDanach;
+  for (const [i, wert] of Object.entries(eigene)) if (i <= ende) m[i] = wert;
+  // Ist nur allgemein von Zu- oder Abnahmen die Rede, kann es jede Reihe treffen.
+  if (!wechsel.size && aendert([s.was, s.wie].join(' '))) for (let i = 1; i <= ende; i++) wechsel.set(i, '');
+
+  if (z.offen && !wechsel.size && Number.isInteger(s.maschenDanach)) m[0] = s.maschenDanach;
+
+  const fest = m.flatMap((x, i) => (x === null ? [] : [i]));
+  for (let i = fest[0] - 1; i >= 0 && !wechsel.has(i + 1); i--) m[i] = m[i + 1];
+  fest.forEach((a, k) => {
+    const b = fest[k + 1] ?? null, stellen = [...wechsel.keys()].filter(i => i > a && i <= (b ?? ende)), texte = new Set(stellen.map(i => wechsel.get(i)));
+    if (b !== null && !stellen.length && m[a] !== m[b]) return; // Widerspruch: lieber nichts zeigen
+    const je = b !== null && stellen.length ? (m[b] - m[a]) / stellen.length : null, [t] = texte;
+    const gleich = Number.isInteger(je) && texte.size === 1 && t && !UNKLAR.test(t) && !(je > 0 && !mehr(t)) && !(je < 0 && !WENIGER.test(t));
+    for (let i = a + 1; i < (b ?? ende + 1); i++) {
+      if (!wechsel.has(i)) m[i] = m[i - 1]; else if (gleich) m[i] = m[i - 1] + je; else break;
+      if (m[i] === null) break;
+    }
+    if (b !== null) for (let i = b - 1; i > a && m[i] === null && !wechsel.has(i + 1); i--) m[i] = m[i + 1];
+  });
+  return m;
+}
+/** Verlauf für eine Aufgabe. Den Anfang liefert die Aufgabe davor, aber nur innerhalb eines Teils. */
+export function maschenverlauf(p, s) {
+  let start = null;
+  for (const x of p.plan.abschnitte.find(a => a.schritte.includes(s)).schritte) {
+    const m = verlauf(p, x, start);
+    if (x === s) return m;
+    const z = zaehlung(x);
+    // Bei „bis 40 cm“ zählt der Stand am Ende. Gibt die Aufgabe eine Zahl an, gilt die.
+    start = z.offen ? (Number.isInteger(x.maschenDanach) ? x.maschenDanach : m[standVon(p, x.id).n] ?? null) : m[z.gesamt];
+  }
+  return [];
+}
 
 /** „14 Reihen“, „1 Runde“ */
 export const reihenText = (s, n) => { const e = einheitVon(s); return `${n} ${e}${n === 1 ? '' : e === 'Wiederholung' ? 'en' : 'n'}`; };
@@ -214,7 +269,7 @@ export function zuletztAbgehakt(p) {
   const l = p.fortschritt.zuletzt, s = l && alleSchritte(p.plan).find(x => x.id === l.id);
   if (!s) return null;
   if (!l.n) return { zeit: l.zeit, text: s.titel };
-  return { zeit: l.zeit, text: positionsText(s, l.n - 1).replace(/ von \d+$/, '') || s.titel };
+  return { zeit: l.zeit, text: positionsText(s, l.n - 1).replace(/ von \d+$/, '') || s.titel, maschen: maschenverlauf(p, s)[l.n] ?? null };
 }
 
 /** Alle Reihen bis einschließlich k abhaken, auch vergessene */

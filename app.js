@@ -173,7 +173,7 @@ function wann(zeit) {
 }
 const zuletztZeile = p => {
   const l = fs.zuletztAbgehakt(p);
-  return l && h('p', { class: 'zuletzt' }, 'Zuletzt: ', h('strong', {}, l.text), ' · ', h('time', { 'data-zeit': l.zeit }, wann(l.zeit)));
+  return l && h('p', { class: 'zuletzt' }, 'Zuletzt: ', h('strong', {}, l.text, Number.isInteger(l.maschen) && ` = ${l.maschen} M`), ' · ', h('time', { 'data-zeit': l.zeit }, wann(l.zeit)));
 };
 setInterval(() => document.querySelectorAll('time[data-zeit]').forEach(t => { t.textContent = wann(Number(t.dataset.zeit)); }), 20000);
 
@@ -1013,6 +1013,7 @@ seiten.stricken = async p => {
   // Der Kasten „Jetzt“ ist immer da. Zu Beginn mit Erklärung, danach nur noch das, was in dieser Reihe zu tun ist.
   const folgt = z.zaehler && !jetzt.length && s.reihenDetails.length ? fs.naechsteBesondere(s, n) : null;
   const letzteReihe = !z.offen && n === z.gesamt - 1;
+  const verlauf = fs.maschenverlauf(p, s), danach = verlauf[n + 1] ?? null;
   const zahlDanach = jetzt.some(d => Number.isInteger(d.maschenDanach));
   // Farbmuster: Kästchen statt Text
   const muster = fm.farbmuster(s), farbe = muster && fm.farbreihe(s, n), farben = muster && fm.farbenFuer(p, [...new Set(abschnitte.flatMap(a => a.schritte).flatMap(x => fm.farbmuster(x)?.zeichen || []))].sort());
@@ -1027,16 +1028,18 @@ seiten.stricken = async p => {
     (n === 0 || !s.reihenDetails.length) && h('p', { class: 'was' }, mitKuerzeln(s.was, lexikon)),
     n === 0 && !jetzt.length && s.wie && h('p', { class: 'wie' }, mitKuerzeln(s.wie, lexikon)),
     farbe && grosseReihe(farbe.folge, farben),
-    farbe && Number.isInteger(farbe.maschen) && h('p', { class: 'fakten' }, `Danach: ${maschen(farbe.maschen)}`),
+    farbe && danach === null && Number.isInteger(farbe.maschen) && h('p', { class: 'fakten' }, `Danach: ${maschen(farbe.maschen)}`),
     anweisungen.map(d => {
       const voll = fs.ohneMaschensatz(d.text, d.maschenDanach), kurz = fs.kurzfassung(s, n, d);
       return [h('p', {}, mitKuerzeln(kurz || voll, lexikon)), kurz && kurz !== voll && h('details', { class: 'ausfuehrlich' }, h('summary', {}, 'Ausführlich'), h('p', {}, mitKuerzeln(voll, lexikon))),
-        Number.isInteger(d.maschenDanach) && h('p', { class: 'fakten' }, `Danach: ${maschen(d.maschenDanach)}`)];
+        danach === null && Number.isInteger(d.maschenDanach) && h('p', { class: 'fakten' }, `Danach: ${maschen(d.maschenDanach)}`)];
     }),
     n > 0 && !jetzt.length && s.reihenDetails.length > 0 && [h('p', {}, 'Weiterstricken, nichts Besonderes.'), !folgt && h('p', { class: 'wie' }, mitKuerzeln(s.was, lexikon))],
     folgt && h('p', { class: 'wie' }, h('strong', {}, `Als Nächstes in ${e} ${folgt.n + 1}: `), mitKuerzeln(folgt.details.map(d => d.kurz || fs.ersterSatz(d.text)).join(' '), lexikon)),
     z.offen && h('p', { class: 'fakten' }, `Stricken, bis ${s.bisMass}`), !z.offen && s.bisMass && h('p', { class: 'fakten' }, `Zur Kontrolle: bis ${s.bisMass}`),
-    s.maschenDanach !== null && !zahlDanach && (!z.zaehler || n === 0 || letzteReihe) && h('p', { class: 'fakten' }, `Nach dieser Aufgabe: ${maschen(s.maschenDanach)}${s.maschenBerechnet ? ' (berechnet)' : ''}`),
+    s.maschenDanach !== null && !zahlDanach && (!z.zaehler || ((n === 0 || letzteReihe) && danach !== s.maschenDanach)) && h('p', { class: 'fakten' }, `Nach dieser Aufgabe: ${maschen(s.maschenDanach)}${s.maschenBerechnet ? ' (berechnet)' : ''}`),
+    z.zaehler && h('button', { type: 'button', class: 'maschenzahl', onclick: () => maschenEintragen(p, s, n + 1, danach) },
+      danach === null ? [`Maschen nach ${fs.einheitVon(s)} ${n + 1}: `, h('u', {}, 'eintragen')] : [`Nach ${fs.einheitVon(s)} ${n + 1}: `, h('strong', {}, maschen(danach))]),
     fs.zumVergleich(p, s).map(t => {
       const liste = h('ul', {}, t.zeilen.map(x => h('li', {}, `${x.titel}: `, h('strong', {}, x.text))));
       return t.zeilen.length > 4 ? h('details', { class: 'vergleich' }, h('summary', {}, `Zum Vergleich: ${t.name}`), liste) : h('div', { class: 'vergleich' }, h('p', { class: 'klein' }, `Zum Vergleich: ${t.name}`), liste);
@@ -1048,7 +1051,7 @@ seiten.stricken = async p => {
     h('div', { class: 'aufgabe' }, h('h2', {}, s.titel), h('span', { class: 'klein' }, `Aufgabe ${abschnitte[ai].schritte.indexOf(s) + 1} von ${abschnitte[ai].schritte.length}`)),
     s.pruefen && pruefHinweis(s.pruefenGrund),
     p.notizen[s.id] && h('p', { class: 'notiz' }, 'Notiz: ' + p.notizen[s.id]),
-    z.zaehler ? hakenliste(p, s, n, z, tun, jetztKasten, muster, farben) : jetztKasten);
+    z.zaehler ? hakenliste(p, s, n, z, tun, jetztKasten, muster, farben, verlauf) : jetztKasten);
 
   const leiste = z.zaehler
     ? h('footer', { class: 'leiste' }, zuletztZeile(p),
@@ -1064,7 +1067,25 @@ seiten.stricken = async p => {
 seiten.stricken.brauchtProjekt = true;
 
 /** Hakenliste wie in einer Notizen-App: erledigte, aktuelle und nächste Reihen */
-function hakenliste(p, s, n, z, tun, kasten, muster, farben) {
+/** Maschenzahl selbst festhalten, wenn sie in der Anleitung fehlt oder nicht stimmt. Von dort rechnet die App weiter. */
+function maschenEintragen(p, s, reihe, bisher) {
+  const wo = `${fs.einheitVon(s)} ${reihe}`, eigen = p.maschenstand?.[s.id]?.[reihe];
+  return fenster('Maschenzahl', zu => {
+    const r = feld(`Maschen auf der Nadel nach ${wo}`, eigen ?? bisher, { zahl: true }), fehler = h('p', { class: 'fehler', role: 'alert' });
+    const setze = async v => {
+      const alle = { ...p.maschenstand, [s.id]: { ...p.maschenstand?.[s.id] } };
+      if (v === null) delete alle[s.id][reihe]; else alle[s.id][reihe] = v;
+      p.maschenstand = alle;
+      if (await speichern(p)) { zu(); neuZeichnen(); }
+    };
+    return [
+      h('p', { class: 'klein' }, eigen !== undefined ? 'Diese Zahl hast du selbst eingetragen.' : bisher === null ? 'Aus der Anleitung geht die Zahl nicht eindeutig hervor. Zähle einmal nach und trage sie ein. Solange nichts zu- oder abgenommen wird, gilt sie auch für die nächsten Reihen.' : 'Die Zahl stammt aus der Anleitung oder ist daraus berechnet. Stimmt sie nicht, trage die richtige ein.'),
+      r, fehler, knopf('Speichern', () => { const v = leseZahl(r, 1, fehler); if (v === null) fehler.textContent = 'Bitte eine Zahl eintragen.'; else if (v !== undefined) setze(v); }, 'haupt breit'),
+      eigen !== undefined && knopf('Eigene Zahl löschen', () => setze(null), 'breit')];
+  });
+}
+
+function hakenliste(p, s, n, z, tun, kasten, muster, farben, verlauf) {
   const e = fs.einheitVon(s), DAVOR = 1, DANACH = 3;
   const von = ansicht.davor ? 0 : Math.max(0, n - DAVOR);
   const ende = z.offen ? n + 1 + DANACH : ansicht.danach ? z.gesamt : Math.min(z.gesamt, n + 1 + DANACH);
@@ -1083,7 +1104,7 @@ function hakenliste(p, s, n, z, tun, kasten, muster, farben) {
     };
     return h('li', {}, h('button', { type: 'button', class: 'hakenzeile' + (fertig ? ' fertig' : ''), 'aria-label': `${e} ${i + 1}, ${fertig ? 'erledigt' : 'offen'}`, onclick: antippen },
       h('span', { class: 'kreis', 'aria-hidden': 'true' }, fertig ? '✓' : ''), h('span', { class: 'nummer' }, String(i + 1)),
-      h('span', { class: 'stichworte' }, farbig(i) || fs.stichworte(s, i))));
+      h('span', { class: 'stichworte' }, farbig(i) || fs.stichworte(s, i, Number.isInteger(verlauf[i + 1]))), Number.isInteger(verlauf[i + 1]) && h('span', { class: 'mzahl', 'aria-label': maschen(verlauf[i + 1]) }, `${verlauf[i + 1]} M`)));
   };
   return h('div', { class: 'hakenliste' },
     n > DAVOR && knopf(ansicht.davor ? 'Erledigte einklappen' : `${n - DAVOR} weitere erledigt, anzeigen`, umschalten('davor'), 'leise links'),

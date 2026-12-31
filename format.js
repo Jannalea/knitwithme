@@ -383,7 +383,7 @@ SCHRITTE
 - "wiederholungen": wie oft dieser Durchgang insgesamt gestrickt wird. „Noch 4-mal wiederholen“ bedeutet insgesamt 5.
 - "einheit": "Reihe" oder "Runde".
 - "bisMass": nur ausfüllen, wenn die Anleitung statt einer Reihenzahl ein Maß nennt, zum Beispiel "die Arbeit 40 cm lang ist". Dann "wiederholungen": null. Rechne Zentimeter nicht in Reihen um. Wiederholt sich dabei ein Muster, ist "reihen" die Länge eines Durchgangs, sonst null.
-- "maschenDanach": Maschenzahl nach dem Schritt, sonst null. Steht sie nicht in der Anleitung, ergibt sich aber eindeutig, darfst du sie ausrechnen und setzt "maschenBerechnet": true.
+- "maschenDanach": Maschenzahl nach dem Schritt, sonst null. Steht sie nicht in der Anleitung, ergibt sich aber eindeutig, darfst du sie ausrechnen und setzt "maschenBerechnet": true. Fülle sie möglichst bei JEDEM Schritt aus, auch wenn sich nichts ändert: Die App zeigt damit zu jeder Reihe, wie viele Maschen auf der Nadel sind.
 - "seite": Seitenzahl im PDF beziehungsweise Nummer des Fotos, sonst null. Bei mehreren Dateien fortlaufend über alle Dateien zählen, in der Reihenfolge der Anhänge.
 
 EINZELNE REIHEN UND GLEICHZEITIGE ANWEISUNGEN
@@ -393,6 +393,7 @@ EINZELNE REIHEN UND GLEICHZEITIGE ANWEISUNGEN
 - "text" erklärt die Reihe in höchstens 2 kurzen Sätzen, ohne die Maschenzahl danach zu wiederholen. "kurz" ist die Erinnerung ab dem zweiten Mal: höchstens 8 Wörter, aber mit allen Zahlen, die sich ändern.
 - "reihe" zählt innerhalb eines Durchgangs und beginnt bei 1. "wiederholung" gibt an, in welchem Durchgang das gilt; null bedeutet in jedem. 0 bedeutet: gilt für diese Größe nicht.
 - Löse gleichzeitige Anweisungen immer auf. Beispiel: „48 Reihen stricken, gleichzeitig in jeder 6. Reihe abnehmen“ wird zu "reihen": 6, "wiederholungen": 8 und einem Detail bei "reihe": 6 mit "gleichzeitig": true. Passt das nicht auf, nimm "wiederholungen": 1 und ein Detail für jede betroffene Reihe.
+- Ändert sich die Maschenzahl in einer Reihe, gib im Detail "maschenDanach" an, wenn sie feststeht. Ändert sie sich in jedem Durchgang, lass sie im Detail weg und gib sie nach dem ganzen Schritt an.
 - Laufen mehrere Anweisungen mit verschiedenem Rhythmus gleichzeitig, führe jede betroffene Reihe einzeln auf.
 - Lässt sich nicht sicher sagen, welche Reihen betroffen sind, setze "pruefen": true und erkläre es.
 
